@@ -98,7 +98,7 @@ VbScfOptimizerResult VbScfOptimizer::optimize(VbScfInput input,
     }
     if (input.tnvb.enabled &&
         (!electronic_backend_ || options_.backend != VbScfOptimizerBackend::Plbfgs ||
-         input.tnvb.total_bond <= 0)) {
+         (!input.tnvb.scn && input.tnvb.total_bond <= 0))) {
         throw std::invalid_argument("TNVB optimization requires its electronic backend, ISCF=8 "
                                     "(P-LBFGS) and TNSUMBOND > 0");
     }

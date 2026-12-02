@@ -118,7 +118,7 @@ int run(Options command_line, std::chrono::steady_clock::time_point program_entr
             throw std::invalid_argument(
                 "TNVB supports ISCF=8 (P-LBFGS), one singlet state and HAO/OEO");
         }
-        if (options.max_iterations > 0 &&
+        if (!load_result.input.tnvb.scn && options.max_iterations > 0 &&
             load_result.input.tnvb.total_bond <= 0) {
             throw std::invalid_argument("TNVB optimization requires explicit TNSUMBOND > 0");
         }

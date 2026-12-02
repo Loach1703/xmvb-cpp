@@ -157,6 +157,7 @@ WorkerResponse WorkerProcess::evaluate(const vb::VbScfInput& input,
                                        bool gradient,
                                        bool retain_forward,
                                        std::shared_ptr<const StateDirectory> resume) const {
+    const bool scn = input.tnvb.scn;
     if ((retain_forward && gradient) || (resume && (!gradient || retain_forward)) ||
         (resume && resume->parent_.get() != scratch_.get())) {
         throw std::invalid_argument("invalid or foreign TNVB handoff lease");
@@ -223,7 +224,7 @@ WorkerResponse WorkerProcess::evaluate(const vb::VbScfInput& input,
             electronic_request.accuracy.validate();
             const auto& initial = electronic_request.initial_eigenvectors;
             const bool davidson =
-                electronic_request.eigensolver == vb::StructureEigensolver::Davidson;
+                !scn && electronic_request.eigensolver == vb::StructureEigensolver::Davidson;
             const bool has_guess = davidson && initial.size() != 0;
             if (has_guess &&
                 (initial.rows() != n_str || initial.cols() < 1 || !initial.allFinite())) {
@@ -235,9 +236,9 @@ WorkerResponse WorkerProcess::evaluate(const vb::VbScfInput& input,
                                                       n_ao,
                                                       topology.n_active_electrons,
                                                       topology.n_total_electrons,
-                                                      input.tnvb.structure_bond,
+                                                      scn ? input.tnvb.coefficient_rank : input.tnvb.structure_bond,
                                                       input.tnvb.total_bond,
-                                                      gradient ? 1 : 0,
+                                                      scn ? (gradient ? 3 : 2) : (gradient ? 1 : 0),
                                                       davidson ? 1 : 0,
                                                       has_guess ? 1 : 0};
             write_values(stream, header.data(), header.size());
@@ -268,6 +269,33 @@ WorkerResponse WorkerProcess::evaluate(const vb::VbScfInput& input,
     std::ifstream stream(response, std::ios::binary);
     std::array<char, 8> magic{};
     read_values(stream, magic.data(), magic.size());
+    if (scn) {
+        std::int32_t sweeps;
+        std::array<double,3> data{}; // active E, final dE, maximum whitened residual
+        read_values(stream, &sweeps, 1);
+        read_values(stream, data.data(), data.size());
+        if (std::memcmp(magic.data(),gradient ? "SCNGRAD1" : "SCNENER1",8) || sweeps < 2 || sweeps > 150 ||
+            !std::isfinite(data[0]) || !(std::abs(data[1]) < 1e-10) ||
+            !(data[2] >= 0 && data[2] < 1e-10))
+            throw std::runtime_error("invalid or unconverged TNVBSCN response");
+        result.energies=Eigen::VectorXd::Constant(1,data[0]);
+        if (gradient) {
+            result.density_one.resize(n_ao,n_ao);
+            result.contracted_three.resize(n_ao,n_ao);
+            result.density_two_buffer.resize(core::checked_multiply(n_matrix,n_matrix));
+            read_values(stream,result.density_one.data(),n_matrix);
+            read_values(stream,result.density_two_buffer.data(),result.density_two_buffer.size());
+            read_values(stream,result.contracted_three.data(),n_matrix);
+        }
+        if (stream.peek()!=std::char_traits<char>::eof())
+            throw std::runtime_error("trailing TNVBSCN response data");
+        if (retain_forward) {
+            if (!std::filesystem::is_regular_file(handoff_directory / "theta.npz"))
+                throw std::runtime_error("missing TNVBSCN forward state");
+            result.retained_state=lease;
+        }
+        return result;
+    }
     std::array<std::int32_t, 8> header{};
     read_values(stream, header.data(), header.size());
     const bool davidson = electronic_request.eigensolver == vb::StructureEigensolver::Davidson;

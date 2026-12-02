@@ -245,7 +245,7 @@ void print_summary(const vb::VbScfOptimizerOptions& options,
     print_log_field("Finish time", format_timestamp(command_finish_time));
     print_log_field("CPU threads", std::to_string(effective_thread_count));
     print_log_field("Structure eigensolver",
-                    xmvb::vb::structure_eigensolver_name(options.structure_eigensolver));
+                    input.tnvb.scn ? "TNVBSCN local residual Ritz" : xmvb::vb::structure_eigensolver_name(options.structure_eigensolver));
     if (result.scf_result.davidson_diagnostics.has_value()) {
         const auto& davidson = *result.scf_result.davidson_diagnostics;
         print_log_field("Final Davidson iterations", std::to_string(davidson.iterations));
@@ -317,7 +317,7 @@ void print_summary(const vb::VbScfOptimizerOptions& options,
                     format_fixed_double(initial_valence_structure_eigenvalue, 12));
     print_log_field("Final VB eigenvalue",
                     format_fixed_double(final_valence_structure_eigenvalue, 12));
-    print_log_field("Average structure overlap",
+    if (!input.tnvb.scn) print_log_field("Average structure overlap",
                     format_fixed_double(average_structure_overlap, 12));
     if (!result.energy_only) {
         print_log_field("Final gradient |g|_inf",

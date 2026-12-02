@@ -871,6 +871,9 @@ void print_input_sections(std::ostream& output,
            << "\n\n";
     if (!input.tnvb.enabled) {
         print_ionic_class_summary(output, load_result.raw_structure_data, input.structure_data);
+    } else if (input.tnvb.scn) {
+        output << " TNVBSCN: all-covalent singlet coefficient network; TNCOEFRANK="
+               << input.tnvb.coefficient_rank << '\n';
     } else {
         output
             << " TNVB SU(2) electronic backend: direct raw structures, no determinant expansion.\n"
@@ -964,6 +967,14 @@ FinalStateReport print_final_state_sections(std::ostream& output,
                << result.final_total_energy << '\n';
     }
 
+    if (result.optimized_input.tnvb.scn) {
+        if (result.energy_only)
+            output << "\n TNVBSCN fixed-orbital ENERGY; structure H/S, weights and RDM were not requested.\n";
+        else
+            output << "\n TNVBSCN orbital optimization; stationary coefficient-network RDM gradient.\n";
+        print_orbitals(output,load_result.static_molecule_metadata,result.optimized_input.orbital_preparation_input);
+        return {};
+    }
     // Only normalized structure analysis requests these norms. All states and
     // the summary reuse this one result; orbital/trace writers never request it.
     const auto analysis_start = ReportClock::now();

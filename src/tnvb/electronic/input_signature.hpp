@@ -34,6 +34,7 @@ inline std::array<std::uint64_t,2> input_signature(const vb::VbScfInput& input) 
     vector(x.atm);vector(x.bas);vector(x.basidx);vector(x.env);
   };
   scalar(input.tnvb.enabled);scalar(input.tnvb.structure_bond);scalar(input.tnvb.total_bond);
+  scalar(input.tnvb.scn);scalar(input.tnvb.coefficient_rank);
   scalar(input.complete_active_space);scalar(input.standard_two_electron_mode);
   const auto& raw=input.raw_structure_data;
   scalar(raw.n_structures);scalar(raw.n_total_electrons);scalar(raw.n_active_electrons);

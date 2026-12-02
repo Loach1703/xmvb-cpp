@@ -531,6 +531,8 @@ VbScfInputLoadResult load_vbscf_input_with_timings(const std::string& input_file
     load_result.request_molden_output = input_deck_metadata.request_molden_output;
     result.standard_two_electron_mode = load_result.standard_two_electron_mode;
     result.tnvb = input_deck_metadata.tnvb;
+    if (result.tnvb.coefficient_rank && !result.tnvb.scn)
+        throw std::invalid_argument("TNCOEFRANK requires TNVBSCN");
     if (result.tnvb.enabled) {
         if (resolved_spin_multiplicity != 1 ||
             input_deck_metadata.wavefunction_type != kWavefunctionTypeStructure ||
@@ -538,7 +540,12 @@ VbScfInputLoadResult load_vbscf_input_with_timings(const std::string& input_file
             throw std::invalid_argument(
                 "TNVB requires singlet VB structures with WFNTYP=STR, VBFTYP=DET");
         }
-        if (result.tnvb.structure_bond <= 0) {
+        if (result.tnvb.scn) {
+            if (result.tnvb.coefficient_rank <= 0 || result.tnvb.structure_bond || result.tnvb.total_bond)
+                throw std::invalid_argument("TNVBSCN requires TNCOEFRANK only, not TNBOND/TNSUMBOND");
+            if (resolved_n_active_electrons != resolved_n_active_orbitals)
+                throw std::invalid_argument("TNVBSCN requires half-filled all-covalent singlet space");
+        } else if (result.tnvb.structure_bond <= 0) {
             throw std::invalid_argument("TNVB requires TNBOND to be specified");
         }
     }

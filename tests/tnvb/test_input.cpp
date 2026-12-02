@@ -65,13 +65,19 @@ int main(int argc,char** argv) {
     write("TNVB TNBOND=128 EIGENSOLVER=DAVIDSON\n");
     loaded=xmvb::vb::load_vbscf_input_with_timings(path.string());
     require(loaded.structure_eigensolver==xmvb::vb::StructureEigensolver::Davidson,"explicit algorithm request silently changed");
+    write("TNVBSCN TNCOEFRANK=2\n");
+    const auto scn = xmvb::vb::parse_input_deck_model(path.string()).metadata.tnvb;
+    require(scn.enabled && scn.scn && scn.coefficient_rank==2 &&
+            scn.structure_bond==0 && scn.total_bond==0, "wrong SCN method or rank");
     write("");
     loaded=xmvb::vb::load_vbscf_input_with_timings(path.string());
     require(!loaded.input.tnvb.enabled && loaded.requested_scf_max_iterations==2000 &&
         loaded.structure_eigensolver==xmvb::vb::StructureEigensolver::Davidson &&
         !loaded.input.structure_data.pair_alpha.empty(),"ordinary defaults or determinant loading changed");
     for (const auto* invalid : {"TNVB TNBOND=0\n","TNVB TNBOND=-1\n","TNVB TNBOND=1.5\n",
-         "TNVB TNBOND=12foo\n","TNVB TNBOND=2147483648\n","TNVB TNBOND=128 TNSUMBOND=0\n","TNVB\n"}) {
+         "TNVB TNVBSCN TNCOEFRANK=2\n","TNVBSCN TNVB TNCOEFRANK=2\n",
+         "TNVBSCN\n","TNVBSCN TNCOEFRANK=2.5\n","TNVBSCN TNCOEFRANK=0\n",
+         "TNVBSCN TNCOEFRANK=2 TNBOND=2\n","TNCOEFRANK=2\n","TNVB TNBOND=12foo\n","TNVB TNBOND=2147483648\n","TNVB TNBOND=128 TNSUMBOND=0\n","TNVB\n"}) {
       write(invalid);
       bool rejected=false;
       try { (void)xmvb::vb::load_vbscf_input_with_timings(path.string()); }

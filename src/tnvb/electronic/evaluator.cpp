@@ -64,7 +64,7 @@ vb::ActiveSpaceGradientResult ElectronicEvaluator::evaluate(
        input.orbital_preparation_input.orbital_type!=vb::kOrbitalTypeOeo)) {
     throw std::invalid_argument("TNVB supports HAO/OEO and one singlet root");
   }
-  if (gradient && input.tnvb.total_bond <= 0) {
+  if (gradient && !input.tnvb.scn && input.tnvb.total_bond <= 0) {
     throw std::invalid_argument("TNVB orbital gradients require TNSUMBOND > 0");
   }
   // Reject invalid trial coordinates before entering parallel preparation,
@@ -83,12 +83,12 @@ vb::ActiveSpaceGradientResult ElectronicEvaluator::evaluate(
   auto& prepared=timed.prepared_active_space;
   WorkerResponse response=process_.evaluate(input,prepared,request,gradient,
                                             retain!=nullptr);
-  validate_response(response);
+  if (!input.tnvb.scn) validate_response(response);
   if (retain) *retain=std::move(response.retained_state);
   vb::ActiveSpaceGradientResult result;
   auto& scf=result.scf_result;
   scf.davidson_diagnostics=response.davidson_diagnostics;
-  scf.tnvb_diagnostics=vb::TnVbDiagnostics{
+  if (!input.tnvb.scn) scf.tnvb_diagnostics=vb::TnVbDiagnostics{
       input.tnvb.structure_bond, input.tnvb.total_bond, gradient,
       response.fit_energy_error, response.rdm_identity_error,
       response.hs_wall_seconds, response.rdm_wall_seconds};
@@ -103,14 +103,16 @@ vb::ActiveSpaceGradientResult ElectronicEvaluator::evaluate(
   scf.selected_state_indices={0}; scf.state_average_weights={1.0};
   scf.selected_state_total_energies={scf.total_energy};
   scf.electronic_state_energies.assign(response.energies.data(),response.energies.data()+response.energies.size());
-  scf.eigenvector_matrix.assign(response.coefficients.data(),response.coefficients.data()+response.coefficients.size());
-  const Eigen::VectorXd diagonal=response.overlap.diagonal();
-  scf.structure_overlap_diagonal.assign(diagonal.data(),diagonal.data()+diagonal.size());
-  scf.structure_overlap_diagonal_exact=true;
-  scf.average_structure_overlap=diagonal.mean();
-  scf.structure_matrices.n_structures=scf.n_structures;
-  scf.structure_matrices.hamiltonian_matrix.assign(response.hamiltonian.data(),response.hamiltonian.data()+response.hamiltonian.size());
-  scf.structure_matrices.overlap_matrix.assign(response.overlap.data(),response.overlap.data()+response.overlap.size());
+  if (!input.tnvb.scn) {
+    scf.eigenvector_matrix.assign(response.coefficients.data(),response.coefficients.data()+response.coefficients.size());
+    const Eigen::VectorXd diagonal=response.overlap.diagonal();
+    scf.structure_overlap_diagonal.assign(diagonal.data(),diagonal.data()+diagonal.size());
+    scf.structure_overlap_diagonal_exact=true;
+    scf.average_structure_overlap=diagonal.mean();
+    scf.structure_matrices.n_structures=scf.n_structures;
+    scf.structure_matrices.hamiltonian_matrix.assign(response.hamiltonian.data(),response.hamiltonian.data()+response.hamiltonian.size());
+    scf.structure_matrices.overlap_matrix.assign(response.overlap.data(),response.overlap.data()+response.overlap.size());
+  }
   result.orbital_preparation_wall_time_seconds=timed.timings.orbital_preparation_wall_time_seconds;
   result.ao_effective_one_electron_wall_time_seconds=timed.timings.ao_effective_one_electron_wall_time_seconds;
   result.active_one_electron_wall_time_seconds=timed.timings.active_one_electron_wall_time_seconds;
@@ -149,22 +151,24 @@ vb::ActiveSpaceGradientResult ElectronicEvaluator::complete_gradient(
   }
   // Worker-side request/integral/settings validation precedes native RDM work.
   // Consuming this Forward releases its private bank on both success/failure.
-  if (input.tnvb.total_bond<=0) {
+  if (!input.tnvb.scn && input.tnvb.total_bond<=0) {
     throw std::invalid_argument("TNVB orbital gradients require TNSUMBOND > 0");
   }
   const auto response=process_.complete_gradient(input,state->request,state->state);
-  validate_response(response);
+  if (!input.tnvb.scn) validate_response(response);
   auto result=std::move(state->result);
   if (std::abs(response.energies[0]-result.scf_result.electronic_energy)>1e-10) {
     throw std::runtime_error("TNVB handoff changed its selected energy");
   }
-  std::copy_n(response.coefficients.data(),response.coefficients.rows(),
+  if (!input.tnvb.scn) {
+    std::copy_n(response.coefficients.data(),response.coefficients.rows(),
               result.scf_result.eigenvector_matrix.begin());
   auto& diagnostics=*result.scf_result.tnvb_diagnostics;
   diagnostics.gradient_evaluated=true;
   diagnostics.fit_energy_error=response.fit_energy_error;
   diagnostics.rdm_identity_error=response.rdm_identity_error;
   diagnostics.rdm_wall_seconds=response.rdm_wall_seconds;
+  }
   result.adjoint_wall_time_seconds=response.rdm_wall_seconds;
   populate_active_space_adjoints(response,&result);
   result.total_wall_time_seconds+=std::chrono::duration<double>(

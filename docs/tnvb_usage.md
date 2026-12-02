@@ -182,7 +182,7 @@ stopping metric is the projected reduced-gradient infinity norm. Enabling TNVB
 does not change that optimizer's numerical stopping thresholds or algorithm.
 Master removed native ISCF=5; this branch does not restore or alias it.
 
-Only these new input keywords are registered:
+The original TNVB method uses:
 
 | Keyword | Rule |
 |---|---|
@@ -204,6 +204,42 @@ overrides `ITMAX`. Omitted `ITMAX` retains the project default 2000; specify
 zero explicitly for ENERGY. TNVB defaults to dense H/S solving;
 `EIGENSOLVER=DAVIDSON` selects the common-basis iterative CI path described
 above. An unsupported optimizer request is a capability error.
+
+### Experimental coefficient network (TNVBSCN)
+
+Use `VBSCF ISCF=8 ITMAX=0 STR=COV TNVBSCN TNCOEFRANK=2`. TNVBSCN and
+TNVB are mutually exclusive. The required positive coefficient rank caps
+each Rumer height block, not the physical MPS bond. Do not set TNBOND or
+TNSUMBOND. Only a complete noncrossing covalent singlet family with one
+electron per active orbital is supported (explicit full family or STR=COV).
+The current loader still enumerates the raw input structures to check the
+family. No per-structure determinant expansion or structure H/S is requested.
+Local operator actions use the shared orthogonal integrals
+and the original orbital frame; the global CI eigensolver is not involved.
+The initial rank layout is fixed; sweeps stop when both the active-energy
+change and maximum whitened local residual are below 1e-10. The reported
+total adds the inactive reference and nuclear repulsion once. Finite-rank
+stationarity does not imply agreement with the unrestricted structure CI root.
+
+For standalone fixed-orbital ENERGY at up to ten active orbitals, when PySCF is available to the configured
+worker, TNVBSCN caches the fixed-orbital metric and Hamiltonian on formal
+singly occupied spin words (at most 252 words). Their construction uses the
+live orthogonal-frame integrals and a bounded determinant-space Hamiltonian
+action, without expanding individual VB structures. Only the local center map
+is rebuilt during sweeps. Larger spaces, or installations without PySCF, use
+the existing SU(2) action. No new input keyword or change of convergence
+criteria is involved. This cache is private to the current orbital evaluation.
+
+For orbital optimization use `VBSCF ISCF=8 ITMAX=200 STR=COV TNVBSCN TNCOEFRANK=2`.
+The native P-LBFGS optimizer uses the usual orbital convergence settings. Each
+trial energy uses a stationary coefficient network; completing a retained trial
+uses the same tensors to evaluate the normalized one-, two- and three-particle
+densities and their analytic orbital gradient. The orbital-gradient backend
+requires PySCF and an even half-filled active space. There is no fixed orbital-count
+limit for optimization. Unlike standalone ENERGY, each new trial uses the dense
+spin cache: for n = binomial(K,K/2), multiple n-by-n arrays and n Hamiltonian
+actions are required. Numerical orbital-optimization validation extends to C10;
+larger inputs need a resource estimate. No D/S bond setting is needed.
 
 No old TNVB keywords, adaptive scheduling, contracted backend, TNHVP, CIAH,
 state averaging, open-shell treatment or nuclear derivatives are registered

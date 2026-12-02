@@ -7,6 +7,8 @@ struct TnVbConfiguration {
   bool enabled = false;
   int structure_bond = 0;
   int total_bond = 0;
+  bool scn = false;
+  int coefficient_rank = 0;
 };
 
 }  // namespace xmvb::vb

@@ -38,11 +38,11 @@ def read_request(path):
             raise ValueError("invalid C++ TNVB request magic")
         version, nstr, norb, nelec, total_elec, bond, sum_bond, mode, solver, nguess = struct.unpack(
             "<10i", core.read_exact(stream, 40))
-        if version != VERSION or mode not in (0, 1) or solver not in (0, 1) or nguess not in (0, 1):
+        if version != VERSION or mode not in (0, 1, 2, 3) or solver not in (0, 1) or nguess not in (0, 1):
             raise ValueError("unsupported C++ TNVB request")
         if min(nstr, norb, nelec, bond) <= 0 or nelec % 2 or total_elec < nelec:
             raise ValueError("invalid C++ TNVB dimensions")
-        if (total_elec - nelec) % 2 or (mode and sum_bond <= 0):
+        if (total_elec - nelec) % 2 or (mode == 1 and sum_bond <= 0):
             raise ValueError("invalid inactive electron count or total-state bond")
         energy_tol, gradient_tol = struct.unpack("<2d", core.read_exact(stream, 16))
         if not all(np.isfinite(t) and t > 0 for t in (energy_tol, gradient_tol)):
@@ -149,6 +149,24 @@ def main(argv):
     if len(argv) not in (3,5) or (len(argv)==5 and argv[3] not in ('--retain','--resume')):
         raise ValueError("usage: evaluate.py REQUEST RESPONSE [--retain|--resume STATE]")
     request, sum_bond, mode, options, frame = read_request(argv[1])
+    if mode in (2,3):
+        if options is not None or sum_bond or (mode==3 and len(argv)!=3):
+            raise ValueError("invalid TNVBSCN request")
+        if mode==2 and len(argv)==3:
+            from scn_solve import energy
+            e,sweeps,de,residual=energy(request,frame)
+            reduced=None
+        else:
+            from scn_gradient import evaluate_point
+            e,sweeps,de,residual,reduced=evaluate_point(
+                request,frame,argv[1],argv[3] if len(argv)==5 else "gradient",
+                argv[4] if len(argv)==5 else None)
+        with open(argv[2],"wb") as stream:
+            stream.write(struct.pack("<8si3d",b"SCNENER1" if reduced is None else b"SCNGRAD1",sweeps,e,de,residual))
+            if reduced is not None:
+                for value in reduced:
+                    stream.write(np.asarray(value,dtype="<f8").tobytes(order="F"))
+        return 0
     retain=None
     if len(argv)==5:
         import forward_state

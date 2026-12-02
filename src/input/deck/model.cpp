@@ -160,13 +160,15 @@ void apply_ctrl_assignment(const std::string& raw_key,
     }
     const std::string key = to_ascii_upper(raw_key);
     const std::string value_upper = to_ascii_upper(raw_value);
-    if (key == "TNBOND" || key == "TNSUMBOND") {
+    if (key == "TNBOND" || key == "TNSUMBOND" || key == "TNCOEFRANK") {
         std::size_t consumed = 0;
         const int bond = std::stoi(raw_value, &consumed);
         if (bond <= 0 || consumed != raw_value.size()) {
             throw std::invalid_argument(key + " must be a positive integer");
         }
-        if (key == "TNBOND") {
+        if (key == "TNCOEFRANK") {
+            metadata->tnvb.coefficient_rank = bond;
+        } else if (key == "TNBOND") {
             metadata->tnvb.structure_bond = bond;
         } else {
             metadata->tnvb.total_bond = bond;
@@ -377,7 +379,11 @@ void apply_ctrl_flag(const std::string& raw_token, InputDeckMetadata* metadata) 
         throw std::invalid_argument("metadata must not be null");
     }
     const std::string token = to_ascii_upper(raw_token);
-    if (token == "TNVB") {
+    if (token == "TNVB" || token == "TNVBSCN") {
+        const bool scn = token == "TNVBSCN";
+        if (metadata->tnvb.enabled && metadata->tnvb.scn != scn)
+            throw std::invalid_argument("select only one of TNVB and TNVBSCN");
+        metadata->tnvb.scn = scn;
         metadata->tnvb.enabled = true;
     } else if (token == "VBSCF" || token == "CUVBSCF" || token == "CASSCF" || token == "DFT") {
         const ElectronicMethod requested = token == "DFT"       ? ElectronicMethod::Dft

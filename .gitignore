@@ -3,6 +3,7 @@ build/
 build-*/
 cmake-build-*/
 /install-tnvb/
+/install-tnvb-scn/
 .cache/
 .codex
 .codex/
